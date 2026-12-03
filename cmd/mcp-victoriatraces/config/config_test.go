@@ -8,6 +8,72 @@ import (
 	"time"
 )
 
+func TestInitConfigStreamableHTTPFlags(t *testing.T) {
+	testCases := []struct {
+		name                       string
+		stateless                  string
+		disableLocalhostProtection string
+		expectedStateless          bool
+		expectedDisableLocalhost   bool
+		expectedError              string
+	}{
+		{
+			name: "defaults",
+		},
+		{
+			name:              "stateless enabled",
+			stateless:         "true",
+			expectedStateless: true,
+		},
+		{
+			name:                       "localhost protection disabled",
+			disableLocalhostProtection: "true",
+			expectedDisableLocalhost:   true,
+		},
+		{
+			name:                       "both enabled",
+			stateless:                  "true",
+			disableLocalhostProtection: "true",
+			expectedStateless:          true,
+			expectedDisableLocalhost:   true,
+		},
+		{
+			name:          "invalid stateless",
+			stateless:     "notabool",
+			expectedError: "failed to parse MCP_STATELESS: strconv.ParseBool: parsing \"notabool\": invalid syntax",
+		},
+		{
+			name:                       "invalid localhost protection",
+			disableLocalhostProtection: "notabool",
+			expectedError:              "failed to parse MCP_DISABLE_LOCALHOST_PROTECTION: strconv.ParseBool: parsing \"notabool\": invalid syntax",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("VT_INSTANCE_ENTRYPOINT", "http://example.com")
+			t.Setenv("MCP_STATELESS", tc.stateless)
+			t.Setenv("MCP_DISABLE_LOCALHOST_PROTECTION", tc.disableLocalhostProtection)
+			cfg, err := InitConfig()
+			if tc.expectedError != "" {
+				if err == nil || err.Error() != tc.expectedError {
+					t.Fatalf("Expected error %q, got: %v", tc.expectedError, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Expected no error, got: %v", err)
+			}
+			if cfg.Stateless() != tc.expectedStateless {
+				t.Errorf("Expected Stateless() %v, got: %v", tc.expectedStateless, cfg.Stateless())
+			}
+			if cfg.DisableLocalhostProtection() != tc.expectedDisableLocalhost {
+				t.Errorf("Expected DisableLocalhostProtection() %v, got: %v", tc.expectedDisableLocalhost, cfg.DisableLocalhostProtection())
+			}
+		})
+	}
+}
+
 func TestInitConfig(t *testing.T) {
 	// Save original environment variables
 	originalEntrypoint := os.Getenv("VT_INSTANCE_ENTRYPOINT")
