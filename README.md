@@ -128,6 +128,8 @@ MCP Server for VictoriaTraces is configured via environment variables:
 | `MCP_HEARTBEAT_INTERVAL`   | Defines the heartbeat interval for the streamable-http protocol. <br /> It means the MCP server will send a heartbeat to the client through the GET connection, <br /> to keep the connection alive from being closed by the network infrastructure (e.g. gateways) | No | `30s`  | -                      |
 | `MCP_LOG_FORMAT`           | Log output format                                                                                                                                                                                                                                                   | No | `text` | `text`, `json`         |
 | `MCP_LOG_LEVEL`            | Minimum log level. `debug` also logs MCP request and result payloads                                                                                                                                                                                                | No | `info` | `debug`, `info`, `warn`, `error` |
+| `MCP_STATELESS`            | Run the Streamable HTTP server in stateless mode: session IDs in the `Mcp-Session-Id` header are ignored rather than validated. Useful when the server is fronted by a proxy that injects its own session id. Only applies in `http` mode. | No | `false` | `true`, `false` |
+| `MCP_DISABLE_LOCALHOST_PROTECTION` | Disable the DNS-rebinding guard that rejects a loopback request whose `Host` header is not a localhost value with 403. Needed when a same-host reverse proxy forwards requests over 127.0.0.1 while preserving the original Host header. Only applies in `http` mode. | No | `false` | `true`, `false` |
 | `MCP_INSTRUCTIONS_OVERRIDE` | Text that fully replaces the default MCP server instructions sent to clients. Useful for tailoring the server to a particular instance (environment, tenants, naming conventions, etc.) | No | - | - |
 | `MCP_AUTH_TOKEN`           | Bearer token for authenticating incoming MCP requests. Clients must send `Authorization: Bearer <token>`. Public paths (`/health/*`, `/metrics`, `/`, static assets) are excluded from authentication. Only applies in `sse`/`http` modes. | No | - | - |
 
@@ -138,6 +140,13 @@ MCP Server supports the following modes of operation (transports):
 - `stdio` - Standard input/output mode, where the server reads commands from standard input and writes responses to standard output. This is the default mode and is suitable for local servers.
 - `sse` - Server-Sent Events. Server will expose the `/sse` and `/message` endpoints for SSE connections.
 - `http` - Streamable HTTP. Server will expose the `/mcp` endpoint for HTTP connections.
+
+> **Running `http` mode behind a reverse proxy such as AWS Bedrock AgentCore Runtime.**
+> Some platforms terminate MCP connections and forward requests to the server over loopback.
+> They inject their own `Mcp-Session-Id` header and keep the original non-localhost `Host` header.
+> With default settings the server rejects those session IDs and answers `403` from the DNS-rebinding guard, so tool discovery fails.
+> Set `MCP_STATELESS=true` and `MCP_DISABLE_LOCALHOST_PROTECTION=true` together with `MCP_SERVER_MODE=http`.
+> Keep both disabled for direct or local use.
 
 More info about traqnsports you can find in MCP docs:
 

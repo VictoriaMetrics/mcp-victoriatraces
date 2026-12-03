@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,20 +15,22 @@ import (
 )
 
 type Config struct {
-	serverMode           string
-	listenAddr           string
-	entrypoint           string
-	bearerToken          string
-	customHeaders        map[string]string
-	passthroughHeaders   []string
-	disabledTools        map[string]bool
-	heartbeatInterval    time.Duration
-	defaultTenantID      logstorage.TenantID
-	authToken            string
-	instructionsOverride string
-	apiKey               string
-	apiBaseURL           string
-	warnings             []string
+	serverMode                 string
+	listenAddr                 string
+	entrypoint                 string
+	bearerToken                string
+	customHeaders              map[string]string
+	passthroughHeaders         []string
+	disabledTools              map[string]bool
+	heartbeatInterval          time.Duration
+	stateless                  bool
+	disableLocalhostProtection bool
+	defaultTenantID            logstorage.TenantID
+	authToken                  string
+	instructionsOverride       string
+	apiKey                     string
+	apiBaseURL                 string
+	warnings                   []string
 
 	// Logging configuration
 	logFormat string
@@ -92,6 +95,26 @@ func InitConfig() (*Config, error) {
 		heartbeatInterval = interval
 	}
 
+	stateless := false
+	statelessStr := os.Getenv("MCP_STATELESS")
+	if statelessStr != "" {
+		v, err := strconv.ParseBool(statelessStr)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse MCP_STATELESS: %w", err)
+		}
+		stateless = v
+	}
+
+	disableLocalhostProtection := false
+	disableLocalhostStr := os.Getenv("MCP_DISABLE_LOCALHOST_PROTECTION")
+	if disableLocalhostStr != "" {
+		v, err := strconv.ParseBool(disableLocalhostStr)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse MCP_DISABLE_LOCALHOST_PROTECTION: %w", err)
+		}
+		disableLocalhostProtection = v
+	}
+
 	logFormat := strings.ToLower(os.Getenv("MCP_LOG_FORMAT"))
 	if logFormat == "" {
 		logFormat = "text"
@@ -109,20 +132,22 @@ func InitConfig() (*Config, error) {
 	}
 
 	result := &Config{
-		serverMode:           strings.ToLower(os.Getenv("MCP_SERVER_MODE")),
-		listenAddr:           os.Getenv("MCP_LISTEN_ADDR"),
-		entrypoint:           os.Getenv("VT_INSTANCE_ENTRYPOINT"),
-		bearerToken:          os.Getenv("VT_INSTANCE_BEARER_TOKEN"),
-		customHeaders:        customHeadersMap,
-		passthroughHeaders:   passthroughHeaders,
-		disabledTools:        disabledToolsMap,
-		heartbeatInterval:    heartbeatInterval,
-		logFormat:            logFormat,
-		logLevel:             logLevel,
-		authToken:            os.Getenv("MCP_AUTH_TOKEN"),
-		instructionsOverride: strings.TrimSpace(os.Getenv("MCP_INSTRUCTIONS_OVERRIDE")),
-		apiKey:               strings.TrimSpace(os.Getenv("VMC_API_KEY")),
-		apiBaseURL:           strings.TrimSpace(os.Getenv("VMC_API_BASE_URL")),
+		serverMode:                 strings.ToLower(os.Getenv("MCP_SERVER_MODE")),
+		listenAddr:                 os.Getenv("MCP_LISTEN_ADDR"),
+		entrypoint:                 os.Getenv("VT_INSTANCE_ENTRYPOINT"),
+		bearerToken:                os.Getenv("VT_INSTANCE_BEARER_TOKEN"),
+		customHeaders:              customHeadersMap,
+		passthroughHeaders:         passthroughHeaders,
+		disabledTools:              disabledToolsMap,
+		heartbeatInterval:          heartbeatInterval,
+		stateless:                  stateless,
+		disableLocalhostProtection: disableLocalhostProtection,
+		logFormat:                  logFormat,
+		logLevel:                   logLevel,
+		authToken:                  os.Getenv("MCP_AUTH_TOKEN"),
+		instructionsOverride:       strings.TrimSpace(os.Getenv("MCP_INSTRUCTIONS_OVERRIDE")),
+		apiKey:                     strings.TrimSpace(os.Getenv("VMC_API_KEY")),
+		apiBaseURL:                 strings.TrimSpace(os.Getenv("VMC_API_BASE_URL")),
 	}
 	// Left for backward compatibility
 	if result.listenAddr == "" {
@@ -264,6 +289,16 @@ func (c *Config) IsToolDisabled(toolName string) bool {
 
 func (c *Config) HeartbeatInterval() time.Duration {
 	return c.heartbeatInterval
+}
+
+// Stateless reports whether the Streamable HTTP server ignores session IDs instead of validating them.
+func (c *Config) Stateless() bool {
+	return c.stateless
+}
+
+// DisableLocalhostProtection reports whether the Streamable HTTP DNS-rebinding guard is off.
+func (c *Config) DisableLocalhostProtection() bool {
+	return c.disableLocalhostProtection
 }
 
 // HTTPClient returns the client for requests to VictoriaTraces and the VictoriaMetrics Cloud API.

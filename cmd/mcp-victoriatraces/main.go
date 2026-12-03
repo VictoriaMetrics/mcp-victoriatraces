@@ -173,7 +173,17 @@ func main() {
 		slog.Info("Starting server in HTTP mode", "addr", c.ListenAddr())
 		heartBeatOption := server.WithHeartbeatInterval(c.HeartbeatInterval())
 		loggerOption := server.WithStreamableHTTPLogger(logger.SlogLogger())
-		srv := server.NewStreamableHTTPServer(s, heartBeatOption, loggerOption)
+		opts := []server.StreamableHTTPOption{heartBeatOption, loggerOption}
+		if c.Stateless() {
+			// Without session ids, every standalone GET stream shares one empty session id,
+			// so one client disconnecting would unregister the others (mark3labs/mcp-go#1327).
+			// mcp-go then answers GET with 405, after its Host, CORS and protocol checks.
+			opts = append(opts, server.WithStateLess(true), server.WithDisableStreaming(true))
+		}
+		if c.DisableLocalhostProtection() {
+			opts = append(opts, server.WithDisableLocalhostProtection(true))
+		}
+		srv := server.NewStreamableHTTPServer(s, opts...)
 		mux.Handle("/mcp", srv)
 	default:
 		slog.Error("Unknown server mode", "mode", c.ServerMode())
