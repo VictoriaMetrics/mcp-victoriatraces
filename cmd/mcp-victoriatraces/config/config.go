@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,6 +37,8 @@ type Config struct {
 	entryPointURL *url.URL
 	httpClient    *http.Client
 	vmc           *vmcloud.VMCloudAPIClient
+
+	insecureSkipVerify bool
 }
 
 func InitConfig() (*Config, error) {
@@ -108,6 +111,15 @@ func InitConfig() (*Config, error) {
 		return nil, fmt.Errorf("MCP_LOG_LEVEL must be 'debug', 'info', 'warn' or 'error'")
 	}
 
+	insecureSkipVerify := false
+	if v := os.Getenv("VT_INSTANCE_INSECURE_SKIP_VERIFY"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse VT_INSTANCE_INSECURE_SKIP_VERIFY: %w", err)
+		}
+		insecureSkipVerify = b
+	}
+
 	result := &Config{
 		serverMode:           strings.ToLower(os.Getenv("MCP_SERVER_MODE")),
 		listenAddr:           os.Getenv("MCP_LISTEN_ADDR"),
@@ -123,6 +135,7 @@ func InitConfig() (*Config, error) {
 		instructionsOverride: strings.TrimSpace(os.Getenv("MCP_INSTRUCTIONS_OVERRIDE")),
 		apiKey:               strings.TrimSpace(os.Getenv("VMC_API_KEY")),
 		apiBaseURL:           strings.TrimSpace(os.Getenv("VMC_API_BASE_URL")),
+		insecureSkipVerify:   insecureSkipVerify,
 	}
 	// Left for backward compatibility
 	if result.listenAddr == "" {
@@ -177,9 +190,12 @@ func InitConfig() (*Config, error) {
 	if u, err := url.Parse(caCertFile); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 		return nil, fmt.Errorf("VT_INSTANCE_CA_CERT_FILE must be a local file path, got URL %q", caCertFile)
 	}
+	if insecureSkipVerify && (caCert != "" || caCertFile != "") {
+		return nil, fmt.Errorf("VT_INSTANCE_INSECURE_SKIP_VERIFY cannot be used with VT_INSTANCE_CA_CERT or VT_INSTANCE_CA_CERT_FILE")
+	}
 	result.httpClient = http.DefaultClient
-	if caCert != "" || caCertFile != "" {
-		result.httpClient, err = newHTTPClientWithCA(caCert, caCertFile)
+	if caCert != "" || caCertFile != "" || insecureSkipVerify {
+		result.httpClient, err = newHTTPClientWithTLS(caCert, caCertFile, insecureSkipVerify)
 		if err != nil {
 			return nil, err
 		}
@@ -200,13 +216,13 @@ func InitConfig() (*Config, error) {
 	return result, nil
 }
 
-// newHTTPClientWithCA returns an HTTP client that verifies server certificates
+// newHTTPClientWithTLS returns an HTTP client that verifies server certificates
 // against the PEM-encoded CA certificates from caCert or caCertFile
-// instead of the system root CAs.
+// instead of the system root CAs, or skips verification if insecureSkipVerify is set.
 //
 // caCertFile is re-read at most once per second, so a rotated CA is picked up
 // without a restart.
-func newHTTPClientWithCA(caCert, caCertFile string) (*http.Client, error) {
+func newHTTPClientWithTLS(caCert, caCertFile string, insecureSkipVerify bool) (*http.Client, error) {
 	// Some environments only accept single-line env var values,
 	// so literal "\n" sequences are treated as newlines.
 	if !strings.Contains(caCert, "\n") {
@@ -214,8 +230,9 @@ func newHTTPClientWithCA(caCert, caCertFile string) (*http.Client, error) {
 	}
 	opts := &promauth.Options{
 		TLSConfig: &promauth.TLSConfig{
-			CA:     caCert,
-			CAFile: caCertFile,
+			CA:                 caCert,
+			CAFile:             caCertFile,
+			InsecureSkipVerify: insecureSkipVerify,
 		},
 	}
 	ac, err := opts.NewConfig()
@@ -268,9 +285,16 @@ func (c *Config) HeartbeatInterval() time.Duration {
 
 // HTTPClient returns the client for requests to VictoriaTraces and the VictoriaMetrics Cloud API.
 // It trusts the CA certificates from VT_INSTANCE_CA_CERT or VT_INSTANCE_CA_CERT_FILE
-// when one of them is set, and is http.DefaultClient otherwise.
+// when one of them is set. VT_INSTANCE_INSECURE_SKIP_VERIFY disables certificate
+// verification. Without TLS overrides, it returns http.DefaultClient.
 func (c *Config) HTTPClient() *http.Client {
 	return c.httpClient
+}
+
+// InsecureSkipVerify reports whether TLS certificate verification is disabled
+// for requests to VictoriaTraces and the VictoriaMetrics Cloud API.
+func (c *Config) InsecureSkipVerify() bool {
+	return c.insecureSkipVerify
 }
 
 func (c *Config) CustomHeaders() map[string]string {
