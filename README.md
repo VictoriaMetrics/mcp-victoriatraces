@@ -437,6 +437,7 @@ Here's a list of available tools:
 | `services`      | List of all traced services                      |
 | `service_names` | Get all the span names (operations) of a service |
 | `traces`        | Query traces                                     |
+| `traces_summary` | Query trace summaries (root service and operation, start, duration, span count, errors) without spans |
 | `trace`         | Get trace info by trace ID                       |
 | `dependencies`  | Query the service dependency graph               |
 

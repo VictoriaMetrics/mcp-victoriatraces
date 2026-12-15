@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -13,7 +14,7 @@ import (
 const toolNameTraces = "traces"
 
 var (
-	toolTraces = mcp.NewTool(toolNameTraces,
+	toolTraces = mcp.NewTool(toolNameTraces, append([]mcp.ToolOption{
 		mcp.WithDescription("Query traces. This tool uses `/select/jaeger/api/traces` endpoint of VictoriaTraces API."),
 		mcp.WithToolAnnotation(mcp.ToolAnnotation{
 			Title:           "Query traces",
@@ -21,6 +22,10 @@ var (
 			DestructiveHint: new(false),
 			OpenWorldHint:   new(true),
 		}),
+	}, tracesQueryOptions...)...)
+
+	// tracesQueryOptions are the arguments of the traces search, shared by the traces and traces_summary tools.
+	tracesQueryOptions = []mcp.ToolOption{
 		mcp.WithString("tenant",
 			mcp.Title("Tenant name (Account ID and Project ID)"),
 			mcp.Description("Name of the tenant for which the data will be displayed (format AccountID:ProjectID)"),
@@ -61,43 +66,52 @@ var (
 			mcp.Description("The maximum number of traces in query results, default 20."),
 			mcp.DefaultNumber(20),
 		),
-	)
+	}
 )
 
 func toolTracesHandler(ctx context.Context, cfg *config.Config, tcr mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	service, err := GetToolReqParam[string](tcr, "service", true)
+	req, err := newTracesRequest(ctx, cfg, tcr)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
+	}
+	return GetTextBodyForRequest(req, cfg), nil
+}
+
+// newTracesRequest creates a request to the traces search endpoint from the tool arguments.
+func newTracesRequest(ctx context.Context, cfg *config.Config, tcr mcp.CallToolRequest) (*http.Request, error) {
+	service, err := GetToolReqParam[string](tcr, "service", true)
+	if err != nil {
+		return nil, err
 	}
 
 	operation, err := GetToolReqParam[string](tcr, "operation", false)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return nil, err
 	}
 
 	start, err := GetToolReqParam[float64](tcr, "start", false)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return nil, err
 	}
 
 	end, err := GetToolReqParam[float64](tcr, "end", false)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return nil, err
 	}
 
 	minDuration, err := GetToolReqParam[string](tcr, "minDuration", false)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return nil, err
 	}
 
 	maxDuration, err := GetToolReqParam[string](tcr, "maxDuration", false)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return nil, err
 	}
 
 	limit, err := GetToolReqParam[float64](tcr, "limit", false)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return nil, err
 	}
 	if limit == 0 {
 		limit = 20
@@ -105,7 +119,7 @@ func toolTracesHandler(ctx context.Context, cfg *config.Config, tcr mcp.CallTool
 
 	req, err := CreateSelectRequest(ctx, cfg, tcr, "traces")
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to create request: %v", err)), nil
+		return nil, fmt.Errorf("failed to create request: %v", err)
 	}
 
 	q := req.URL.Query()
@@ -128,7 +142,7 @@ func toolTracesHandler(ctx context.Context, cfg *config.Config, tcr mcp.CallTool
 	q.Add("limit", fmt.Sprintf("%d", uint64(limit)))
 	req.URL.RawQuery = q.Encode()
 
-	return GetTextBodyForRequest(req, cfg), nil
+	return req, nil
 }
 
 func RegisterToolTraces(s *server.MCPServer, c *config.Config) {
