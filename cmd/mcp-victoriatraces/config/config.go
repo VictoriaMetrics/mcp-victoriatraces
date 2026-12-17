@@ -14,6 +14,8 @@ import (
 	vmcloud "github.com/VictoriaMetrics/victoriametrics-cloud-api-go/v1"
 )
 
+const defaultCloudCacheTTL = time.Minute
+
 type Config struct {
 	serverMode           string
 	listenAddr           string
@@ -28,6 +30,7 @@ type Config struct {
 	instructionsOverride string
 	apiKey               string
 	apiBaseURL           string
+	cloudCacheTTL        time.Duration
 	warnings             []string
 
 	// Logging configuration
@@ -79,6 +82,22 @@ func InitConfig() (*Config, error) {
 			if h != "" {
 				passthroughHeaders = append(passthroughHeaders, h)
 			}
+		}
+	}
+
+	cloudCacheTTL := defaultCloudCacheTTL
+	cloudCacheTTLStr := os.Getenv("VMC_CACHE_TTL")
+	if cloudCacheTTLStr != "" {
+		ttl, err := time.ParseDuration(cloudCacheTTLStr)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse VMC_CACHE_TTL: %w", err)
+		}
+		if ttl < 0 {
+			return nil, fmt.Errorf("VMC_CACHE_TTL must be non-negative")
+		}
+		// Zero means the default: the cache cannot be disabled.
+		if ttl > 0 {
+			cloudCacheTTL = ttl
 		}
 	}
 
@@ -135,6 +154,7 @@ func InitConfig() (*Config, error) {
 		instructionsOverride: strings.TrimSpace(os.Getenv("MCP_INSTRUCTIONS_OVERRIDE")),
 		apiKey:               strings.TrimSpace(os.Getenv("VMC_API_KEY")),
 		apiBaseURL:           strings.TrimSpace(os.Getenv("VMC_API_BASE_URL")),
+		cloudCacheTTL:        cloudCacheTTL,
 		insecureSkipVerify:   insecureSkipVerify,
 	}
 	// Left for backward compatibility
@@ -281,6 +301,12 @@ func (c *Config) IsToolDisabled(toolName string) bool {
 
 func (c *Config) HeartbeatInterval() time.Duration {
 	return c.heartbeatInterval
+}
+
+// CloudCacheTTL returns how long deployment access tokens and deployment endpoints
+// from the VictoriaMetrics Cloud API are cached. It is always positive.
+func (c *Config) CloudCacheTTL() time.Duration {
+	return c.cloudCacheTTL
 }
 
 // HTTPClient returns the client for requests to VictoriaTraces and the VictoriaMetrics Cloud API.
