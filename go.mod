@@ -7,7 +7,7 @@ require (
 	github.com/VictoriaMetrics/VictoriaMetrics v1.158.0
 	github.com/VictoriaMetrics/metrics v1.45.0
 	github.com/VictoriaMetrics/victoriametrics-cloud-api-go v0.6.0
-	github.com/blevesearch/bleve/v2 v2.6.3
+	github.com/blevesearch/bleve/v2 v2.6.4
 	github.com/mark3labs/mcp-go v1.9.0
 	github.com/tmc/langchaingo v0.1.18
 	golang.org/x/sync v0.25.0
