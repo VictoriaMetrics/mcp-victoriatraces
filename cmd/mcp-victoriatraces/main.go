@@ -117,6 +117,7 @@ func main() {
 
 	tools.RegisterToolTrace(s, c)
 	tools.RegisterToolTraces(s, c)
+	tools.RegisterToolTracesSummary(s, c)
 	tools.RegisterToolServices(s, c)
 	tools.RegisterToolDependencies(s, c)
 	tools.RegisterToolDocumentation(s, c)
